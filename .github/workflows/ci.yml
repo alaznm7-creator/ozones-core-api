@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main", "develop"]
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests migrations scripts
+      - run: mypy app
+      - run: python -m compileall -q app tests migrations scripts
+
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ozones_test
+          POSTGRES_USER: ozones_bootstrap
+          POSTGRES_PASSWORD: bootstrap_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ozones_bootstrap -d ozones_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      POSTGRES_DB: ozones_test
+      POSTGRES_ADMIN_USER: ozones_bootstrap
+      POSTGRES_BOOTSTRAP_PASSWORD: bootstrap_test_password
+      OZONES_MIGRATOR_PASSWORD: migrator_test_password
+      OZONES_APP_PASSWORD: runtime_test_password
+      ENVIRONMENT: testing
+      SECRET_KEY: ci-only-secret-key-not-for-production-000000000000
+      JWT_SECRET_KEY: ci-only-jwt-secret-key-not-for-production-00000000
+      DATABASE_URL: postgresql+psycopg://ozones_app:runtime_test_password@127.0.0.1:5432/ozones_test
+      TEST_DATABASE_URL: postgresql+psycopg://ozones_app:runtime_test_password@127.0.0.1:5432/ozones_test
+      DATABASE_URL_SYNC: postgresql+psycopg://ozones_migrator:migrator_test_password@127.0.0.1:5432/ozones_test
+      REDIS_URL: redis://127.0.0.1:6379/1
+      TEST_REDIS_URL: redis://127.0.0.1:6379/1
+      EMAIL_BACKEND: mock
+      STORAGE_BACKEND: local
+      PAYMENT_DEFAULT_PROVIDER: mock
+      DB_POOL_SIZE: 2
+      DB_MAX_OVERFLOW: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - name: Provision database roles
+        run: |
+          export PGPASSWORD="$POSTGRES_BOOTSTRAP_PASSWORD"
+          bash scripts/postgres/bootstrap_roles.sh
+      - name: Apply migrations as the dedicated migrator role
+        run: alembic upgrade head
+      - name: Run live PostgreSQL/Redis test suite as the restricted application role
+        run: pytest -v --cov=app --cov-report=term-missing

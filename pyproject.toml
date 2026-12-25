@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ozones-core-api"
+version = "1.0.6"
+description = "Reusable, multi-tenant commercial Backend API platform built with FastAPI, PostgreSQL, Redis, and ARQ."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "S", "ASYNC"]
+ignore = ["B008", "S101"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: pure unit tests without external services",
+    "integration: tests requiring PostgreSQL and/or Redis",
+    "security: authorization, tenant isolation, and OWASP tests",
+    "financial: ledger balance, idempotency, and rounding tests",
+    "concurrency: race condition and row-locking tests",
+    "e2e: full end-to-end workflow tests",
+]
